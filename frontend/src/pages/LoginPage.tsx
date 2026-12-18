@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { API_BASE_URL } from '../services/api';
 
 const DEMO_ACCOUNTS = [
   { role: 'Requester', email: 'requester@financeops.local', desc: 'Create runs & upload invoices' },
@@ -32,9 +33,12 @@ export function LoginPage() {
       }
       navigate('/dashboard');
     } catch (err: unknown) {
+      const axiosErr = err as { response?: { data?: { error?: string } }; message?: string };
       const msg =
-        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
-        'Authentication failed';
+        axiosErr?.response?.data?.error ||
+        (axiosErr?.message
+          ? `Cannot reach API (${API_BASE_URL}): ${axiosErr.message}`
+          : 'Authentication failed');
       toast.error(msg);
     } finally {
       setSubmitting(false);

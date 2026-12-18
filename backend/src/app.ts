@@ -19,7 +19,9 @@ export function createApp() {
 
   app.use(helmet());
 
-  const allowedOrigins = env.FRONTEND_URL.split(',').map((o) => o.trim()).filter(Boolean);
+  const allowedOrigins = env.FRONTEND_URL.split(',')
+    .map((o) => o.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
   app.use(
     cors({
       origin: (origin, callback) => {
@@ -27,11 +29,12 @@ export function createApp() {
           callback(null, true);
           return;
         }
-        if (allowedOrigins.includes(origin)) {
+        const normalizedOrigin = origin.replace(/\/+$/, '');
+        if (allowedOrigins.includes(normalizedOrigin)) {
           callback(null, true);
           return;
         }
-        callback(new Error('Origin not allowed by CORS policy'));
+        callback(new Error(`Origin '${origin}' not allowed by CORS policy`));
       },
       credentials: true,
     })
