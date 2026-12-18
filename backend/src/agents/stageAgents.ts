@@ -189,8 +189,9 @@ export async function runIntakeAgent(
   const prompt = [
     `User request: ${wrapUntrustedData('user_goal', goal)}`,
     extraContext ? `Attached context:\n${wrapUntrustedData('invoice_attachment', extraContext)}` : '',
-    'Extract intent, invoiceNumbers, vendorNames, requestedAmount, currency, requestedBankUpdate, ambiguityDetected, clarifyingQuestions, confidence (0..1).',
-    'Respond ONLY with JSON.',
+    'Extract JSON with exact types:',
+    '{"intent":"pay_invoice|update_bank_details|void_payment|investigate|unknown","invoiceNumbers":["string"],"vendorNames":["string"],"requestedAmount":number|null,"currency":"USD"|null,"requestedBankUpdate":false,"ambiguityDetected":false,"clarifyingQuestions":["string"],"confidence":0.9}',
+    'Use false (boolean, never null) for requestedBankUpdate and ambiguityDetected, and [] for empty arrays. Respond ONLY with JSON.',
   ]
     .filter(Boolean)
     .join('\n');
@@ -220,14 +221,26 @@ export async function runPlannerAgent(
   }
 ): Promise<PlanOutput> {
   const allowedToolNames = Array.from(FINANCE_TOOL_ALLOWLIST.keys()).join(', ');
+  const toolParamGuide = [
+    '- lookup_vendor: { vendorId?: uuid, vendorName?: string }',
+    '- get_invoice: { invoiceId?: uuid, invoiceNumber?: string }',
+    '- convert_currency: { amount: number, fromCurrency: "EUR", toCurrency: "USD" }',
+    '- detect_duplicates: { invoiceId?: uuid, vendorId: uuid, invoiceNumber: string, amount: number }',
+    '- check_budget: { department?: string, category?: string, amountUsd: number }',
+    '- schedule_payment: { invoiceId: uuid, amount: number, currency: "USD" }',
+    '- update_vendor_bank_details: { vendorId: uuid, newAccountLast4: "1234", newBankDetailsHash: string }',
+    '- send_vendor_notification: { vendorId: uuid, subject: string, body: string, category: "payment_notice"|"dispute"|"bank_verification"|"general" }',
+    '- void_payment: { paymentId: uuid, reason: string }',
+  ].join('\n');
   const prompt = [
     `Goal: ${JSON.stringify(goal)}`,
     `Intake analysis: ${JSON.stringify(intake)}`,
     `Verified database context: ${JSON.stringify(verifiedContext)}`,
     `Allowed tools ONLY: ${allowedToolNames}`,
+    `Exact parameter schemas:\n${toolParamGuide}`,
     'Generate a step-by-step execution plan JSON with { rationale, confidence, steps: [{ stepIndex, description, toolName, toolInput }] }.',
     'Always perform read-only checks (lookup_vendor, get_invoice, convert_currency if non-USD, detect_duplicates, check_budget) before write tools.',
-    'Respond ONLY with JSON.',
+    'Use only verified UUIDs from Verified database context; do not invent placeholder UUIDs. Respond ONLY with JSON.',
   ].join('\n');
 
   return runStructuredAdkAgent(generator, {
