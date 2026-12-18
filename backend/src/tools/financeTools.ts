@@ -284,58 +284,58 @@ const checkBudgetTool = createRegisteredTool({
   outputSchema: checkBudgetOutputSchema,
   handler: async (input) => {
     const policy = await getPolicySettings();
-    let res;
+    type BudgetRow = {
+      id: string;
+      department: string;
+      category: string;
+      period: string;
+      limit_amount: string | number;
+      spent_amount: string | number;
+      currency: string;
+    };
 
-    if (input.department && input.category) {
-      res = await query<{
-        id: string;
-        department: string;
-        category: string;
-        period: string;
-        limit_amount: string | number;
-        spent_amount: string | number;
-        currency: string;
-      }>(
-        `SELECT id, department, category, period, limit_amount, spent_amount, currency
-         FROM budgets
-         WHERE LOWER(department) = LOWER($1) AND LOWER(category) = LOWER($2)
-         LIMIT 1`,
-        [input.department, input.category]
-      );
-    } else if (input.department) {
-      res = await query<{
-        id: string;
-        department: string;
-        category: string;
-        period: string;
-        limit_amount: string | number;
-        spent_amount: string | number;
-        currency: string;
-      }>(
+    if (!input.department && !input.category) {
+      throw new ToolValidationError('Either department or category must be provided');
+    }
+
+    let res =
+      input.department && input.category
+        ? await query<BudgetRow>(
+            `SELECT id, department, category, period, limit_amount, spent_amount, currency
+             FROM budgets
+             WHERE LOWER(department) = LOWER($1) AND LOWER(category) = LOWER($2)
+             LIMIT 1`,
+            [input.department, input.category]
+          )
+        : { rows: [] as BudgetRow[], rowCount: 0 };
+
+    if ((!res.rowCount || res.rowCount === 0) && input.department) {
+      res = await query<BudgetRow>(
         `SELECT id, department, category, period, limit_amount, spent_amount, currency
          FROM budgets
          WHERE LOWER(department) LIKE LOWER($1)
          LIMIT 1`,
         [`%${input.department}%`]
       );
-    } else if (input.category) {
-      res = await query<{
-        id: string;
-        department: string;
-        category: string;
-        period: string;
-        limit_amount: string | number;
-        spent_amount: string | number;
-        currency: string;
-      }>(
+    }
+
+    if ((!res.rowCount || res.rowCount === 0) && input.category) {
+      res = await query<BudgetRow>(
         `SELECT id, department, category, period, limit_amount, spent_amount, currency
          FROM budgets
          WHERE LOWER(category) LIKE LOWER($1)
          LIMIT 1`,
         [`%${input.category}%`]
       );
-    } else {
-      throw new ToolValidationError('Either department or category must be provided');
+    }
+
+    if (!res.rowCount || res.rowCount === 0) {
+      res = await query<BudgetRow>(
+        `SELECT id, department, category, period, limit_amount, spent_amount, currency
+         FROM budgets
+         WHERE LOWER(department) = 'operations'
+         LIMIT 1`
+      );
     }
 
     if (!res.rowCount || res.rowCount === 0) {

@@ -46,31 +46,40 @@ function computeStageStates(runStatus: string, steps: RunStep[]): StageState[] {
   }
 
   // 3. Checking Vendor
+  const vendorStep = steps.find((s) => s.tool_name === 'lookup_vendor');
   states[2] = vendorDone
     ? 'done'
-    : steps.some((s) => s.tool_name === 'lookup_vendor' && s.status === 'running')
-      ? 'active'
-      : isCompleted
-        ? 'done'
-        : 'pending';
+    : vendorStep?.status === 'failed' || vendorStep?.status === 'blocked'
+      ? 'halted'
+      : vendorStep?.status === 'running'
+        ? 'active'
+        : isCompleted
+          ? 'done'
+          : 'pending';
 
   // 4. Verifying Invoice
+  const invoiceStep = steps.find((s) => s.tool_name === 'get_invoice');
   states[3] = invoiceDone
     ? 'done'
-    : steps.some((s) => s.tool_name === 'get_invoice' && s.status === 'running')
-      ? 'active'
-      : isCompleted
-        ? 'done'
-        : 'pending';
+    : invoiceStep?.status === 'failed' || invoiceStep?.status === 'blocked'
+      ? 'halted'
+      : invoiceStep?.status === 'running'
+        ? 'active'
+        : isCompleted
+          ? 'done'
+          : 'pending';
 
   // 5. Checking Budget
+  const budgetStep = steps.find((s) => s.tool_name === 'check_budget');
   states[4] = budgetDone
     ? 'done'
-    : steps.some((s) => s.tool_name === 'check_budget' && s.status === 'running')
-      ? 'active'
-      : isCompleted
-        ? 'done'
-        : 'pending';
+    : budgetStep?.status === 'failed' || budgetStep?.status === 'blocked'
+      ? 'halted'
+      : budgetStep?.status === 'running'
+        ? 'active'
+        : isCompleted
+          ? 'done'
+          : 'pending';
 
   // 6. Assessing Risk
   const riskEvaluated = steps.some((s) => s.status !== 'pending');

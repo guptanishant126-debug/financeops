@@ -238,8 +238,10 @@ export async function runPlannerAgent(
     `Verified database context: ${JSON.stringify(verifiedContext)}`,
     `Allowed tools ONLY: ${allowedToolNames}`,
     `Exact parameter schemas:\n${toolParamGuide}`,
+    'Valid budget departments: Operations (Office Supplies), Engineering (Cloud & Infrastructure), Logistics (Freight & Shipping), Marketing (Creative & Consulting). Use Verified database context.department if present.',
     'Generate a step-by-step execution plan JSON with { rationale, confidence, steps: [{ stepIndex, description, toolName, toolInput }] }.',
     'Always perform read-only checks (lookup_vendor, get_invoice, convert_currency if non-USD, detect_duplicates, check_budget) before write tools.',
+    'Do NOT include send_vendor_notification, update_vendor_bank_details, or void_payment unless the user explicitly asks to notify a vendor, update bank details, or void a payment.',
     'Use only verified UUIDs from Verified database context; do not invent placeholder UUIDs. Respond ONLY with JSON.',
   ].join('\n');
 
