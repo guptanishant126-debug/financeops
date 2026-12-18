@@ -382,7 +382,11 @@ export function RunDetailsPage() {
                     <pre className="font-mono text-xs bg-[#0B1220] border border-[#29384F] rounded-xl p-3 overflow-x-auto max-h-44 text-[#22D3EE]">
                       {step.tool_output_json
                         ? JSON.stringify(step.tool_output_json, null, 2)
-                        : 'Pending execution...'}
+                        : step.error
+                          ? `Halted: ${step.error}`
+                          : step.status === 'awaiting_approval'
+                            ? 'Paused awaiting human approval...'
+                            : 'Pending execution...'}
                     </pre>
                   </div>
                 </div>

@@ -114,6 +114,7 @@ interface VerifiedRunContext {
   invoiceNumber?: string;
   invoiceAmount?: number;
   invoiceCurrency?: string;
+  invoiceStatus?: string;
   convertedAmountUsd?: number;
   duplicateSuspected?: boolean;
   lineItemMismatch?: boolean;
@@ -447,6 +448,7 @@ function hydrateContextFromCompletedSteps(steps: RunStepRow[]): VerifiedRunConte
       ctx.invoiceNumber = String(inv.invoice_number ?? '');
       ctx.invoiceAmount = Number(inv.amount ?? 0);
       ctx.invoiceCurrency = String(inv.currency ?? 'USD');
+      ctx.invoiceStatus = String(inv.status ?? 'unpaid');
       ctx.vendorId = ctx.vendorId || String(inv.vendor_id ?? '');
       ctx.vendorStatus =
         ctx.vendorStatus || (inv.vendor_status as 'active' | 'pending_review' | 'blocked');
@@ -574,6 +576,29 @@ export async function executeRun(
         stepId: nextStep.id,
         stepIndex: nextStep.step_index,
         payload: { error: 'Tool not allowlisted' },
+      });
+      continue;
+    }
+
+    // Prevent double-payment cleanly if get_invoice already verified the invoice is scheduled/paid/void
+    if (
+      nextStep.tool_name === 'schedule_payment' &&
+      verifiedCtx.invoiceStatus &&
+      verifiedCtx.invoiceStatus !== 'unpaid'
+    ) {
+      const reason = `Double-payment prevented: invoice ${verifiedCtx.invoiceNumber || verifiedCtx.invoiceId || ''} is already '${verifiedCtx.invoiceStatus}'.`;
+      await query(
+        `UPDATE run_steps
+         SET status = 'blocked', risk_level = 'HIGH', risk_reasons_json = $1::jsonb, error = $2
+         WHERE id = $3`,
+        [JSON.stringify([reason]), reason, nextStep.id]
+      );
+      emitRunEvent({
+        type: 'step_blocked',
+        runId,
+        stepId: nextStep.id,
+        stepIndex: nextStep.step_index,
+        payload: { reason },
       });
       continue;
     }

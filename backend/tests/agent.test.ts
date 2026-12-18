@@ -346,6 +346,16 @@ async function handleQuery(text: string, params: unknown[] = []) {
     }
     return { rows: [], rowCount: 1 };
   }
+  if (text.includes("SET status = 'blocked', risk_level = 'HIGH'") && text.includes('WHERE id = $3')) {
+    const step = store.steps.find((x) => x.id === params[2]);
+    if (step) {
+      step.status = 'blocked';
+      step.risk_level = 'HIGH';
+      step.risk_reasons_json = JSON.parse(String(params[0]));
+      step.error = params[1];
+    }
+    return { rows: [], rowCount: 1 };
+  }
   if (text.includes("UPDATE run_steps SET status = 'blocked'") && text.includes('run_id = $2')) {
     for (const s of store.steps.filter((x) => x.run_id === params[1] && x.status === 'pending')) {
       s.status = 'blocked';
@@ -771,5 +781,27 @@ describe('Phase 3: Google ADK Agent Orchestrator, Retries & Persistent Approvals
     expect(result.run.status).toBe('completed');
     expect(result.steps.every((s) => s.status === 'completed')).toBe(true);
     expect(store.payments).toHaveLength(1);
+  });
+
+  it('cleanly blocks double-payment when invoice is already scheduled', async () => {
+    store.invoices[0].status = 'scheduled';
+    const generator = new OfflineFallbackGenerator();
+
+    const result = await createRunWithPlan(
+      {
+        userId: REQ_ID,
+        userRole: 'requester',
+        goal: 'Pay the $480 stationery invoice from Acme Supplies.',
+        autoStart: true,
+      },
+      { generator }
+    );
+
+    expect(result.run.status).toBe('completed');
+    expect(store.payments).toHaveLength(0);
+    const payStep = result.steps.find((s) => s.tool_name === 'schedule_payment');
+    expect(payStep?.status).toBe('blocked');
+    expect(payStep?.risk_level).toBe('HIGH');
+    expect(payStep?.error).toContain("already 'scheduled'");
   });
 });
