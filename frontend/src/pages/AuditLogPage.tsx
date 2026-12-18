@@ -1,14 +1,48 @@
 import { Download, FileText, Search, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
+import { Link } from 'react-router-dom';
 import { EmptyState, LoadingSkeleton } from '../components/EmptyState';
+import { RiskBadge } from '../components/RiskBadge';
 import {
   AuditEvent,
   AuditVerification,
   exportAuditCsvApi,
   listAuditApi,
+  RiskLevel,
   verifyAuditApi,
 } from '../services/api';
+
+function deriveAuditRisk(ev: AuditEvent): RiskLevel {
+  if (
+    ev.event_type === 'malicious_invoice_uploaded' ||
+    ev.event_type === 'kill_switch_toggled' ||
+    ev.event_type === 'run_halted'
+  ) {
+    return 'HIGH';
+  }
+  if (
+    ev.event_type === 'approval_decided' ||
+    ev.event_type === 'step_undone' ||
+    ev.event_type === 'policy_updated' ||
+    ev.event_type === 'tool_failed'
+  ) {
+    return 'MEDIUM';
+  }
+  return 'LOW';
+}
+
+function summarizeAuditResult(ev: AuditEvent): string {
+  const payload = ev.payload_json || {};
+  if (typeof payload.decision === 'string') return `Decision: ${payload.decision}`;
+  if (typeof payload.error === 'string') return payload.error;
+  if (payload.injectionDetected === true) return 'Injection flagged';
+  if (payload.success === true) return 'Executed cleanly';
+  if (typeof payload.enabled === 'boolean') {
+    return payload.enabled ? 'Kill switch enabled' : 'Kill switch disabled';
+  }
+  return 'Recorded';
+}
 
 export function AuditLogPage() {
   const [events, setEvents] = useState<AuditEvent[]>([]);
@@ -73,19 +107,19 @@ export function AuditLogPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Immutable Audit Log
+          <h1 className="text-2xl font-bold text-[#F8FAFC] tracking-tight">
+            Immutable Audit Logs
           </h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            SHA-256 hash-chained append-only ledger of all agent and human decisions.
+          <p className="text-sm text-[#94A3B8] mt-0.5">
+            SHA-256 hash-chained append-only ledger of all agent, user, and policy events.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2.5">
           <button
             type="button"
             disabled={verifying}
             onClick={() => void handleVerifyChain()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-[#3978F6] hover:bg-[#2563EB] text-white disabled:opacity-50"
           >
             <ShieldCheck className="w-4 h-4" />
             {verifying ? 'Verifying...' : 'Verify Hash Chain'}
@@ -93,9 +127,9 @@ export function AuditLogPage() {
           <button
             type="button"
             onClick={() => void handleExportCsv()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium border border-slate-300 bg-white hover:bg-slate-50 text-slate-700"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium bg-[#17243A] border border-[#29384F] text-[#F8FAFC] hover:border-[#3978F6]"
           >
-            <Download className="w-4 h-4" />
+            <Download className="w-4 h-4 text-[#22D3EE]" />
             Export CSV
           </button>
         </div>
@@ -105,14 +139,14 @@ export function AuditLogPage() {
         <div
           className={`rounded-xl p-4 border flex items-center gap-3 text-sm ${
             verification.valid
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-              : 'bg-rose-50 border-rose-300 text-rose-900'
+              ? 'bg-[#16A36A]/15 border-[#16A36A]/40 text-[#F8FAFC]'
+              : 'bg-[#EF4444]/15 border-[#EF4444]/40 text-[#EF4444]'
           }`}
         >
           {verification.valid ? (
-            <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
+            <ShieldCheck className="w-5 h-5 text-[#16A36A] shrink-0" />
           ) : (
-            <ShieldAlert className="w-5 h-5 text-rose-600 shrink-0" />
+            <ShieldAlert className="w-5 h-5 text-[#EF4444] shrink-0" />
           )}
           <div>
             {verification.valid ? (
@@ -130,21 +164,21 @@ export function AuditLogPage() {
         </div>
       )}
 
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap gap-3">
+      <div className="fintech-card p-4 flex flex-wrap gap-3">
         <div className="relative flex-1 min-w-[220px]">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+          <Search className="w-4 h-4 text-[#94A3B8] absolute left-3 top-2.5" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search actor, event type, or payload..."
-            className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg"
+            className="w-full fintech-input pl-9 pr-3 py-2 text-sm"
           />
         </div>
         <select
           value={eventType}
           onChange={(e) => setEventType(e.target.value)}
-          className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+          className="fintech-input px-3 py-2 text-sm"
         >
           <option value="">All event types</option>
           <option value="run_created">run_created</option>
@@ -168,37 +202,51 @@ export function AuditLogPage() {
           description="Try clearing your search filters or execute an agent run to generate audit trail entries."
         />
       ) : (
-        <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
+        <div className="fintech-card overflow-x-auto">
           <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+            <thead className="bg-[#111C30] text-[11px] uppercase tracking-wider text-[#94A3B8] border-b border-[#29384F]">
               <tr>
                 <th className="px-4 py-3">Timestamp</th>
-                <th className="px-4 py-3">Event Type</th>
-                <th className="px-4 py-3">Actor</th>
-                <th className="px-4 py-3">Run ID</th>
-                <th className="px-4 py-3">SHA-256 Hash</th>
+                <th className="px-4 py-3">User / Actor</th>
+                <th className="px-4 py-3">Action</th>
+                <th className="px-4 py-3">Agent Run ID</th>
+                <th className="px-4 py-3">Risk Level</th>
+                <th className="px-4 py-3">Result</th>
+                <th className="px-4 py-3">Hash Status</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#29384F]">
               {events.map((ev) => (
-                <tr key={ev.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3 text-xs text-slate-500 tabular-nums whitespace-nowrap">
+                <tr key={ev.id} className="hover:bg-[#111C30]/60 transition-colors">
+                  <td className="px-4 py-3 text-xs text-[#94A3B8] tabular-nums whitespace-nowrap">
                     {new Date(ev.ts).toLocaleString()}
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-800">
-                    {ev.event_type}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-slate-600">
-                    <span className="uppercase text-[10px] px-1.5 py-0.5 rounded bg-slate-100 mr-1.5">
+                  <td className="px-4 py-3 text-xs text-[#F8FAFC]">
+                    <span className="uppercase text-[10px] px-1.5 py-0.5 rounded bg-[#0B1220] border border-[#29384F] text-[#22D3EE] mr-1.5">
                       {ev.actor_type}
                     </span>
                     <span className="font-mono">{ev.actor_id.slice(0, 12)}</span>
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs text-slate-500">
-                    {ev.run_id ? ev.run_id.slice(0, 8) : '—'}
+                  <td className="px-4 py-3 font-mono text-xs font-semibold text-[#F8FAFC]">
+                    {ev.event_type}
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs text-emerald-700">
-                    {ev.hash.slice(0, 16)}…
+                  <td className="px-4 py-3 font-mono text-xs">
+                    {ev.run_id ? (
+                      <Link to={`/runs/${ev.run_id}`} className="text-[#3978F6] hover:underline">
+                        {ev.run_id.slice(0, 8)}…
+                      </Link>
+                    ) : (
+                      <span className="text-[#94A3B8]">—</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
+                    <RiskBadge level={deriveAuditRisk(ev)} />
+                  </td>
+                  <td className="px-4 py-3 text-xs text-[#94A3B8] max-w-xs truncate">
+                    {summarizeAuditResult(ev)}
+                  </td>
+                  <td className="px-4 py-3 font-mono text-xs text-[#16A36A] whitespace-nowrap">
+                    {ev.hash.slice(0, 12)}… · Chained
                   </td>
                 </tr>
               ))}

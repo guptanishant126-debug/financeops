@@ -1,7 +1,6 @@
 import { CheckSquare } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Link } from 'react-router-dom';
 import { ApprovalCard } from '../components/ApprovalCard';
 import { EmptyState, LoadingSkeleton } from '../components/EmptyState';
 import { useAuth } from '../context/AuthContext';
@@ -30,7 +29,7 @@ export function ApprovalsQueuePage() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <h1 className="text-2xl font-bold text-slate-900">Approvals Queue</h1>
+        <h1 className="text-2xl font-bold text-[#F8FAFC]">Approval Center</h1>
         <LoadingSkeleton rows={3} />
       </div>
     );
@@ -39,9 +38,9 @@ export function ApprovalsQueuePage() {
   return (
     <div className="space-y-6 max-w-4xl">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Approvals Queue</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
-          Review MEDIUM and HIGH risk operations paused by deterministic policy controls.
+        <h1 className="text-2xl font-bold text-[#F8FAFC] tracking-tight">Approval Center</h1>
+        <p className="text-sm text-[#94A3B8] mt-0.5">
+          Authorize, edit, or reject MEDIUM and HIGH risk financial operations paused by deterministic policy controls.
         </p>
       </div>
 
@@ -54,21 +53,11 @@ export function ApprovalsQueuePage() {
       ) : (
         <div className="space-y-5">
           {approvals.map((item) => (
-            <div key={item.id} className="space-y-2">
-              <div className="flex items-center justify-between text-xs text-slate-500 px-1">
-                <span>
-                  Requested by <strong>{item.requester_name}</strong> ({item.requester_email})
-                </span>
-                <Link
-                  to={`/runs/${item.run_id}`}
-                  className="font-medium text-indigo-600 hover:underline"
-                >
-                  Open Run Timeline →
-                </Link>
-              </div>
+            <div key={item.id}>
               {user && (
                 <ApprovalCard
                   approvalId={item.id}
+                  runId={item.run_id}
                   runOwnerId={item.run_user_id}
                   currentUserId={user.id}
                   currentUserRole={user.role}
@@ -79,6 +68,8 @@ export function ApprovalsQueuePage() {
                   toolInput={item.tool_input_json}
                   contextTitle={item.run_goal}
                   contextSubtitle={`Step ${item.step_index + 1}: ${item.step_description}`}
+                  requesterName={`${item.requester_name} (${item.requester_email})`}
+                  submittedAt={item.created_at}
                   onDecided={() => void loadApprovals()}
                 />
               )}

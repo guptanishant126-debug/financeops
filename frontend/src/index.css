@@ -1,3 +1,57 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  body {
+    background-color: #0B1220;
+    color: #F8FAFC;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+
+  /* Custom dark scrollbar */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #0B1220;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #29384F;
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #3978F6;
+  }
+}
+
+.fintech-card {
+  background-color: #17243A;
+  border: 1px solid #29384F;
+  border-radius: 0.875rem;
+  transition: border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+}
+
+.fintech-card-hover:hover {
+  border-color: rgba(57, 120, 246, 0.5);
+  box-shadow: 0 10px 30px -12px rgba(11, 18, 32, 0.8);
+}
+
+.fintech-input {
+  background-color: #0B1220;
+  border: 1px solid #29384F;
+  color: #F8FAFC;
+  border-radius: 0.625rem;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.fintech-input::placeholder {
+  color: #64748B;
+}
+
+.fintech-input:focus {
+  outline: none;
+  border-color: #3978F6;
+  box-shadow: 0 0 0 3px rgba(57, 120, 246, 0.18);
+}

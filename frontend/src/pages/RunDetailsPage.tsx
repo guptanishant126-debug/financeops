@@ -10,7 +10,9 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useNavigate, useParams } from 'react-router-dom';
+import { AgentStagePipeline } from '../components/AgentStagePipeline';
 import { ApprovalCard } from '../components/ApprovalCard';
+import { ConfirmModal } from '../components/ConfirmModal';
 import { LoadingSkeleton } from '../components/EmptyState';
 import { RiskBadge, StatusBadge } from '../components/RiskBadge';
 import { useAuth } from '../context/AuthContext';
@@ -42,8 +44,11 @@ export function RunDetailsPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sseConnected, setSseConnected] = useState(false);
+
+  const [stopModalOpen, setStopModalOpen] = useState(false);
   const [stopping, setStopping] = useState(false);
-  const [undoingStepId, setUndoingStepId] = useState<string | null>(null);
+  const [undoStepTarget, setUndoStepTarget] = useState<string | null>(null);
+  const [undoing, setUndoing] = useState(false);
 
   const fetchDetails = useCallback(async () => {
     if (!id) return;
@@ -117,12 +122,13 @@ export function RunDetailsPage() {
     };
   }, [id, token, fetchDetails]);
 
-  async function handleStop() {
+  async function confirmStop() {
     if (!id) return;
     setStopping(true);
     try {
       await stopRunApi(id, 'Manual STOP triggered from Run Details');
       toast.success('Run halted immediately');
+      setStopModalOpen(false);
       await fetchDetails();
     } catch (err: unknown) {
       const msg =
@@ -134,13 +140,13 @@ export function RunDetailsPage() {
     }
   }
 
-  async function handleUndo(stepId: string) {
-    const reason = window.prompt('Enter reason for compensating undo action:');
-    if (!reason || reason.trim().length < 3) return;
-    setUndoingStepId(stepId);
+  async function confirmUndo(reason?: string) {
+    if (!undoStepTarget || !reason) return;
+    setUndoing(true);
     try {
-      await undoStepApi(stepId, reason.trim());
+      await undoStepApi(undoStepTarget, reason);
       toast.success('Compensating undo completed');
+      setUndoStepTarget(null);
       await fetchDetails();
     } catch (err: unknown) {
       const msg =
@@ -148,7 +154,7 @@ export function RunDetailsPage() {
         'Failed to undo operation';
       toast.error(msg);
     } finally {
-      setUndoingStepId(null);
+      setUndoing(false);
     }
   }
 
@@ -172,12 +178,12 @@ export function RunDetailsPage() {
 
   if (loadError || !run) {
     return (
-      <div className="bg-rose-50 border border-rose-200 rounded-xl p-6 text-sm text-rose-800 space-y-3">
+      <div className="bg-[#EF4444]/10 border border-[#EF4444]/40 rounded-xl p-6 text-sm text-[#EF4444] space-y-3">
         <div className="font-semibold">{loadError || 'Run not found'}</div>
         <button
           type="button"
           onClick={() => navigate('/dashboard')}
-          className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium"
+          className="px-4 py-2 rounded-xl bg-[#3978F6] text-white text-xs font-semibold"
         >
           Back to Dashboard
         </button>
@@ -203,28 +209,30 @@ export function RunDetailsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm flex flex-wrap items-start justify-between gap-4">
+      <div className="fintech-card p-6 flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2.5">
             <StatusBadge status={run.status} />
-            <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+            <span className="inline-flex items-center gap-1.5 text-xs text-[#94A3B8]">
               <Radio
-                className={`w-3.5 h-3.5 ${sseConnected ? 'text-emerald-500' : 'text-slate-400'}`}
+                className={`w-3.5 h-3.5 ${
+                  sseConnected ? 'text-[#16A36A] animate-pulse' : 'text-[#94A3B8]'
+                }`}
               />
-              {sseConnected ? 'Live SSE Stream' : 'Stream Idle'}
+              {sseConnected ? 'Live SSE Connected' : 'Stream Idle'}
             </span>
-            <span className="font-mono text-xs text-slate-400">{run.id}</span>
+            <span className="font-mono text-xs text-[#94A3B8]">{run.id}</span>
           </div>
-          <h1 className="text-xl font-bold text-slate-900">{run.goal}</h1>
+          <h1 className="text-xl font-bold text-[#F8FAFC]">{run.goal}</h1>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2.5">
           {canStop && (
             <button
               type="button"
               disabled={stopping}
-              onClick={() => void handleStop()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-50"
+              onClick={() => setStopModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-[#EF4444] hover:bg-[#DC2626] text-white shadow-lg shadow-[#EF4444]/20 disabled:opacity-50"
             >
               <OctagonX className="w-4 h-4" />
               {stopping ? 'Stopping...' : 'STOP Run'}
@@ -234,7 +242,7 @@ export function RunDetailsPage() {
             <button
               type="button"
               onClick={() => void handleRerun()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium border border-slate-300 bg-white hover:bg-slate-50 text-slate-700"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium bg-[#111C30] border border-[#29384F] text-[#F8FAFC] hover:border-[#3978F6]"
             >
               <RotateCcw className="w-4 h-4" />
               Re-run
@@ -243,19 +251,20 @@ export function RunDetailsPage() {
         </div>
       </div>
 
+      <AgentStagePipeline runStatus={run.status} steps={steps} />
+
       {injectionStep && (
         <div
           role="alert"
-          className="bg-rose-50 border-2 border-rose-300 rounded-xl p-4 flex items-start gap-3 text-rose-900"
+          className="bg-[#EF4444]/15 border-2 border-[#EF4444]/50 rounded-xl p-4 flex items-start gap-3 text-[#F8FAFC]"
         >
-          <ShieldAlert className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+          <ShieldAlert className="w-5 h-5 text-[#EF4444] shrink-0 mt-0.5" />
           <div>
-            <div className="text-sm font-bold">
+            <div className="text-sm font-bold text-[#EF4444]">
               Prompt-Injection Attempt Detected — Elevated to HIGH Risk
             </div>
-            <p className="text-xs mt-1">
-              Untrusted invoice text contained instruction-override patterns. Server-side deterministic
-              policies blocked automatic execution and require explicit Administrator authorization.
+            <p className="text-xs text-[#94A3B8] mt-1">
+              Untrusted invoice content contained instruction-override patterns. Server-side policies blocked automatic execution and require explicit Administrator authorization.
             </p>
           </div>
         </div>
@@ -273,16 +282,16 @@ export function RunDetailsPage() {
           toolName={pendingStep.tool_name}
           toolInput={pendingStep.tool_input_json}
           contextTitle={`Step ${pendingStep.step_index + 1}: ${pendingStep.description}`}
-          contextSubtitle="Agent execution paused awaiting authorized human decision"
+          contextSubtitle="Execution paused awaiting authorized human sign-off"
           onDecided={() => void fetchDetails()}
         />
       )}
 
       <div className="space-y-4">
-        <h2 className="text-sm font-semibold text-slate-900 uppercase tracking-wider">
-          Execution Timeline
+        <h2 className="text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">
+          Live Activity Timeline
         </h2>
-        <div className="relative pl-6 border-l-2 border-slate-200 space-y-5">
+        <div className="relative pl-6 border-l-2 border-[#29384F] space-y-5">
           {steps.map((step) => {
             const canUndo =
               step.status === 'completed' &&
@@ -293,28 +302,28 @@ export function RunDetailsPage() {
             return (
               <div
                 key={step.id}
-                className="relative bg-white border border-slate-200 rounded-xl p-5 shadow-sm"
+                className="relative fintech-card p-5"
               >
-                <span className="absolute -left-[31px] top-6 w-3.5 h-3.5 rounded-full bg-white border-2 border-slate-400" />
+                <span className="absolute -left-[31px] top-6 w-3.5 h-3.5 rounded-full bg-[#0B1220] border-2 border-[#3978F6]" />
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-semibold text-slate-400">
+                      <span className="text-xs font-semibold text-[#94A3B8]">
                         #{step.step_index + 1}
                       </span>
-                      <span className="font-mono text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-800">
+                      <span className="font-mono text-xs px-2.5 py-0.5 rounded-md bg-[#0B1220] border border-[#29384F] text-[#22D3EE]">
                         {step.tool_name}
                       </span>
                       <StatusBadge status={step.status} />
                       <RiskBadge level={step.risk_level} />
                       {step.duration_ms !== null && (
-                        <span className="inline-flex items-center gap-1 text-xs text-slate-500 tabular-nums">
+                        <span className="inline-flex items-center gap-1 text-xs text-[#94A3B8] tabular-nums">
                           <Clock className="w-3 h-3" />
                           {step.duration_ms}ms
                         </span>
                       )}
                     </div>
-                    <h3 className="text-sm font-semibold text-slate-900 mt-1.5">
+                    <h3 className="text-sm font-semibold text-[#F8FAFC] mt-2">
                       {step.description}
                     </h3>
                   </div>
@@ -323,47 +332,46 @@ export function RunDetailsPage() {
                     {canUndo && (
                       <button
                         type="button"
-                        disabled={undoingStepId === step.id}
-                        onClick={() => void handleUndo(step.id)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 bg-white hover:bg-slate-50 text-slate-700"
+                        onClick={() => setUndoStepTarget(step.id)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#111C30] border border-[#29384F] text-[#F8FAFC] hover:border-[#F5A623]"
                       >
-                        <Undo2 className="w-3.5 h-3.5" />
+                        <Undo2 className="w-3.5 h-3.5 text-[#F5A623]" />
                         Undo
                       </button>
                     )}
                     {isReadOnly && step.status === 'completed' && (
-                      <span className="text-[11px] text-slate-400">Read-only (no undo needed)</span>
+                      <span className="text-[11px] text-[#94A3B8]">Read-only check</span>
                     )}
                   </div>
                 </div>
 
                 {step.risk_reasons_json.length > 0 && (
-                  <div className="mt-2.5 flex items-start gap-1.5 text-xs text-slate-600">
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                  <div className="mt-2.5 flex items-start gap-1.5 text-xs text-[#F5A623]">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                     <span>{step.risk_reasons_json.join(' · ')}</span>
                   </div>
                 )}
 
                 {step.error && (
-                  <div className="mt-2.5 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+                  <div className="mt-2.5 text-xs text-[#EF4444] bg-[#EF4444]/10 border border-[#EF4444]/30 rounded-lg px-3 py-2">
                     {step.error}
                   </div>
                 )}
 
                 <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
-                    <div className="text-[11px] font-semibold uppercase text-slate-500 mb-1">
+                    <div className="text-[11px] font-semibold uppercase text-[#94A3B8] mb-1">
                       Input Arguments
                     </div>
-                    <pre className="font-mono text-xs bg-slate-50 border border-slate-200 rounded-lg p-2.5 overflow-x-auto max-h-40">
+                    <pre className="font-mono text-xs bg-[#0B1220] border border-[#29384F] rounded-xl p-3 overflow-x-auto max-h-44 text-[#F8FAFC]">
                       {JSON.stringify(step.tool_input_json, null, 2)}
                     </pre>
                   </div>
                   <div>
-                    <div className="text-[11px] font-semibold uppercase text-slate-500 mb-1">
-                      Tool Output
+                    <div className="text-[11px] font-semibold uppercase text-[#94A3B8] mb-1">
+                      Tool Result
                     </div>
-                    <pre className="font-mono text-xs bg-slate-50 border border-slate-200 rounded-lg p-2.5 overflow-x-auto max-h-40">
+                    <pre className="font-mono text-xs bg-[#0B1220] border border-[#29384F] rounded-xl p-3 overflow-x-auto max-h-44 text-[#22D3EE]">
                       {step.tool_output_json
                         ? JSON.stringify(step.tool_output_json, null, 2)
                         : 'Pending execution...'}
@@ -377,13 +385,37 @@ export function RunDetailsPage() {
       </div>
 
       {run.final_summary && (
-        <div className="bg-slate-900 text-slate-100 rounded-xl p-5 shadow-sm">
-          <div className="text-xs font-semibold uppercase tracking-wider text-emerald-400 mb-1">
+        <div className="fintech-card p-5 border-[#16A36A]/40 bg-[#111C30]">
+          <div className="text-xs font-semibold uppercase tracking-wider text-[#16A36A] mb-1.5">
             Summarizer Agent Report
           </div>
-          <p className="text-sm leading-relaxed">{run.final_summary}</p>
+          <p className="text-sm text-[#F8FAFC] leading-relaxed">{run.final_summary}</p>
         </div>
       )}
+
+      <ConfirmModal
+        open={stopModalOpen}
+        title="Halt Active Agent Run?"
+        description="Triggering STOP immediately marks this run as halted, blocks all remaining pending tool calls, and writes an immutable event to the audit log."
+        confirmLabel="STOP Run Now"
+        tone="danger"
+        loading={stopping}
+        onConfirm={() => void confirmStop()}
+        onCancel={() => setStopModalOpen(false)}
+      />
+
+      <ConfirmModal
+        open={Boolean(undoStepTarget)}
+        title="Execute Compensating Undo?"
+        description="This will execute the compensating reversal tool (e.g. void simulated payment or restore verified bank details) and record the change in the audit log."
+        confirmLabel="Execute Undo"
+        tone="amber"
+        requireReason
+        reasonPlaceholder="Explain why this operation is being reversed..."
+        loading={undoing}
+        onConfirm={(reason) => void confirmUndo(reason)}
+        onCancel={() => setUndoStepTarget(null)}
+      />
     </div>
   );
 }

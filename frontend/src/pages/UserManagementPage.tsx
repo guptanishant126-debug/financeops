@@ -39,9 +39,9 @@ export function UserManagementPage() {
   return (
     <div className="space-y-6 max-w-4xl">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">User Management</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
-          Manage Requester, Approver, and Administrator RBAC roles.
+        <h1 className="text-2xl font-bold text-[#F8FAFC] tracking-tight">User Management</h1>
+        <p className="text-sm text-[#94A3B8] mt-0.5">
+          Manage Requester, Approver, and Administrator RBAC roles enforced by backend middleware.
         </p>
       </div>
 
@@ -52,9 +52,9 @@ export function UserManagementPage() {
           description="Registered users will appear here."
         />
       ) : (
-        <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
+        <div className="fintech-card overflow-x-auto">
           <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+            <thead className="bg-[#111C30] text-[11px] uppercase tracking-wider text-[#94A3B8] border-b border-[#29384F]">
               <tr>
                 <th className="px-5 py-3">Name</th>
                 <th className="px-4 py-3">Email</th>
@@ -62,24 +62,24 @@ export function UserManagementPage() {
                 <th className="px-4 py-3">Joined</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#29384F]">
               {users.map((u) => (
-                <tr key={u.id}>
-                  <td className="px-5 py-3.5 font-medium text-slate-900">{u.name}</td>
-                  <td className="px-4 py-3.5 text-slate-600">{u.email}</td>
+                <tr key={u.id} className="hover:bg-[#111C30]/60">
+                  <td className="px-5 py-3.5 font-medium text-[#F8FAFC]">{u.name}</td>
+                  <td className="px-4 py-3.5 text-[#94A3B8]">{u.email}</td>
                   <td className="px-4 py-3.5">
                     <select
                       value={u.role}
                       aria-label={`Role for ${u.email}`}
                       onChange={(e) => void handleRoleChange(u.id, e.target.value as UserRole)}
-                      className="px-2.5 py-1.5 text-xs font-medium border border-slate-300 rounded-lg bg-white"
+                      className="fintech-input px-2.5 py-1.5 text-xs font-semibold"
                     >
                       <option value="requester">requester</option>
                       <option value="approver">approver</option>
                       <option value="admin">admin</option>
                     </select>
                   </td>
-                  <td className="px-4 py-3.5 text-xs text-slate-500 tabular-nums">
+                  <td className="px-4 py-3.5 text-xs text-[#94A3B8] tabular-nums">
                     {new Date(u.created_at).toLocaleDateString()}
                   </td>
                 </tr>

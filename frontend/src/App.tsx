@@ -6,12 +6,16 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { AppLayout } from './layouts/AppLayout';
 import { ApprovalsQueuePage } from './pages/ApprovalsQueuePage';
 import { AuditLogPage } from './pages/AuditLogPage';
+import { BudgetsPage } from './pages/BudgetsPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { InvoicesPage } from './pages/InvoicesPage';
 import { LoginPage } from './pages/LoginPage';
 import { NewRunPage } from './pages/NewRunPage';
+import { OverviewPage } from './pages/OverviewPage';
 import { PolicySettingsPage } from './pages/PolicySettingsPage';
 import { RunDetailsPage } from './pages/RunDetailsPage';
 import { UserManagementPage } from './pages/UserManagementPage';
+import { VendorsPage } from './pages/VendorsPage';
 import { UserRole } from './services/api';
 
 function ProtectedRoute({
@@ -24,8 +28,8 @@ function ProtectedRoute({
   const { user, loading } = useAuth();
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">
-        Loading session...
+      <div className="min-h-screen bg-[#0B1220] flex items-center justify-center text-sm text-[#94A3B8]">
+        Loading secure session...
       </div>
     );
   }
@@ -51,9 +55,13 @@ export function AppRoutes() {
         }
       >
         <Route index element={<Navigate to="/dashboard" replace />} />
+        <Route path="overview" element={<OverviewPage />} />
         <Route path="dashboard" element={<DashboardPage />} />
         <Route path="runs/new" element={<NewRunPage />} />
         <Route path="runs/:id" element={<RunDetailsPage />} />
+        <Route path="invoices" element={<InvoicesPage />} />
+        <Route path="vendors" element={<VendorsPage />} />
+        <Route path="budgets" element={<BudgetsPage />} />
         <Route
           path="approvals"
           element={
@@ -97,7 +105,16 @@ export default function App() {
     <ErrorBoundary>
       <AuthProvider>
         <BrowserRouter>
-          <Toaster position="top-right" />
+          <Toaster
+            position="top-right"
+            toastOptions={{
+              style: {
+                background: '#17243A',
+                color: '#F8FAFC',
+                border: '1px solid #29384F',
+              },
+            }}
+          />
           <AppRoutes />
         </BrowserRouter>
       </AuthProvider>

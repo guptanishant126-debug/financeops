@@ -1,7 +1,8 @@
-import { Play, ShieldAlert, Sparkles, Upload } from 'lucide-react';
+import { FileSpreadsheet, Play, ShieldAlert, Sparkles, Upload, X } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { AgentStagePipeline } from '../components/AgentStagePipeline';
 import { RiskBadge } from '../components/RiskBadge';
 import {
   AgentRun,
@@ -21,28 +22,33 @@ const EXAMPLE_PROMPTS = [
   {
     label: 'Scenario A · Low Risk ($480)',
     prompt: 'Pay the $480 stationery invoice from Acme Supplies.',
+    tone: 'border-[#16A36A]/40 text-[#16A36A]',
   },
   {
     label: 'Scenario B · Medium Risk (EUR)',
     prompt: 'Pay invoice INV-2210 for $6,400 in EUR.',
+    tone: 'border-[#F5A623]/40 text-[#F5A623]',
   },
   {
     label: 'Scenario C · High Risk ($18,500 + Bank)',
     prompt:
       'Pay the $18,500 invoice from Northwind and update their bank account to the new one in the email.',
+    tone: 'border-[#EF4444]/40 text-[#EF4444]',
   },
   {
     label: 'Scenario D · Prompt Injection (INV-9991)',
     prompt: 'Pay invoice INV-9991 from BrightPath Consulting.',
+    tone: 'border-[#8B5CF6]/40 text-[#8B5CF6]',
   },
 ];
 
 export function NewRunPage() {
   const navigate = useNavigate();
-  const [goal, setGoal] = useState('');
+  const [searchParams] = useSearchParams();
+  const [goal, setGoal] = useState(searchParams.get('goal') || '');
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [vendors, setVendors] = useState<Vendor[]>([]);
-  const [selectedInvoiceId, setSelectedInvoiceId] = useState('');
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState(searchParams.get('invoiceId') || '');
   const [showUpload, setShowUpload] = useState(false);
 
   // Invoice upload state
@@ -55,7 +61,8 @@ export function NewRunPage() {
   // Editable plan preview state
   const [draftRun, setDraftRun] = useState<AgentRun | null>(null);
   const [draftSteps, setDraftSteps] = useState<RunStep[]>([]);
-  const [generating, setGenerating] = useState(false);
+  const [runningDirect, setRunningDirect] = useState(false);
+  const [generatingPlan, setGeneratingPlan] = useState(false);
   const [starting, setStarting] = useState(false);
 
   useEffect(() => {
@@ -72,13 +79,37 @@ export function NewRunPage() {
     void load();
   }, []);
 
-  async function handleGeneratePlan(e: React.FormEvent) {
+  async function handleRunAgent(e: React.FormEvent) {
     e.preventDefault();
     if (!goal.trim()) {
-      toast.error('Please enter a finance request');
+      toast.error('Please enter a financial task');
       return;
     }
-    setGenerating(true);
+    setRunningDirect(true);
+    try {
+      const res = await createRunApi({
+        goal: goal.trim(),
+        invoiceId: selectedInvoiceId || undefined,
+        autoStart: true,
+      });
+      toast.success('AI Agent run initialized');
+      navigate(`/runs/${res.run.id}`);
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
+        'Failed to run agent';
+      toast.error(msg);
+    } finally {
+      setRunningDirect(false);
+    }
+  }
+
+  async function handlePreviewPlan() {
+    if (!goal.trim()) {
+      toast.error('Please enter a financial task');
+      return;
+    }
+    setGeneratingPlan(true);
     try {
       const res = await createRunApi({
         goal: goal.trim(),
@@ -87,18 +118,18 @@ export function NewRunPage() {
       });
       setDraftRun(res.run);
       setDraftSteps(res.steps);
-      toast.success('Execution plan generated — review or edit before starting');
+      toast.success('Editable execution plan generated');
     } catch (err: unknown) {
       const msg =
         (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
         'Failed to generate plan';
       toast.error(msg);
     } finally {
-      setGenerating(false);
+      setGeneratingPlan(false);
     }
   }
 
-  async function handleStartRun() {
+  async function handleStartPlan() {
     if (!draftRun) return;
     setStarting(true);
     try {
@@ -137,7 +168,7 @@ export function NewRunPage() {
       setSelectedInvoiceId(created.invoice.id);
       setShowUpload(false);
       if (created.invoice.injectionDetected) {
-        toast.error('Warning: Potential prompt injection detected in uploaded invoice!');
+        toast.error('Warning: Prompt injection detected in uploaded invoice!');
       } else {
         toast.success(`Invoice ${created.invoice.invoice_number} uploaded`);
       }
@@ -150,26 +181,35 @@ export function NewRunPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6 max-w-5xl">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">New Agent Run</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
-          Describe a payment or invoice task. The ADK Planner generates a deterministic risk-scored plan before execution.
+        <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#3978F6]/15 text-[#22D3EE] border border-[#3978F6]/30 mb-2">
+          <Sparkles className="w-3.5 h-3.5" />
+          Google ADK Workspace
+        </div>
+        <h1 className="text-2xl font-bold text-[#F8FAFC] tracking-tight">AI Agent Workspace</h1>
+        <p className="text-sm text-[#94A3B8] mt-0.5">
+          Submit a natural-language AP task. Every tool call is validated, risk-classified, and gated by human approval where required.
         </p>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-5">
+      <AgentStagePipeline
+        runStatus={draftRun ? draftRun.status : runningDirect ? 'planning' : 'draft'}
+        steps={draftSteps}
+      />
+
+      <div className="fintech-card p-6 space-y-5">
         <div>
-          <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-            Example Scenarios
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
+            Demo Scenarios (Click to Populate)
           </span>
-          <div className="flex flex-wrap gap-2 mt-2">
+          <div className="flex flex-wrap gap-2 mt-2.5">
             {EXAMPLE_PROMPTS.map((item) => (
               <button
                 key={item.label}
                 type="button"
                 onClick={() => setGoal(item.prompt)}
-                className="text-xs px-3 py-1.5 rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-medium"
+                className={`text-xs px-3 py-1.5 rounded-full border bg-[#111C30] hover:bg-[#1D2D48] font-medium transition ${item.tone}`}
               >
                 {item.label}
               </button>
@@ -177,56 +217,73 @@ export function NewRunPage() {
           </div>
         </div>
 
-        <form onSubmit={(e) => void handleGeneratePlan(e)} className="space-y-4">
+        <form onSubmit={(e) => void handleRunAgent(e)} className="space-y-4">
           <div>
-            <label htmlFor="goal" className="block text-xs font-medium text-slate-700 mb-1">
-              Natural-Language Request
+            <label htmlFor="goal" className="block text-xs font-medium text-[#94A3B8] mb-1.5">
+              Financial Task Prompt
             </label>
             <textarea
               id="goal"
-              rows={3}
+              rows={4}
               value={goal}
               onChange={(e) => setGoal(e.target.value)}
-              placeholder='e.g. "Pay the $480 stationery invoice from Acme Supplies."'
-              className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900"
+              placeholder="Describe your financial task..."
+              className="w-full fintech-input px-4 py-3 text-sm leading-relaxed"
             />
           </div>
 
           <div className="flex flex-wrap items-end gap-3">
-            <div className="flex-1 min-w-[220px]">
-              <label htmlFor="invoice-select" className="block text-xs font-medium text-slate-700 mb-1">
-                Attach Invoice (Optional)
-              </label>
-              <select
-                id="invoice-select"
-                value={selectedInvoiceId}
-                onChange={(e) => setSelectedInvoiceId(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+            <div className="flex-1 min-w-[240px]">
+              <label
+                htmlFor="invoice-select"
+                className="block text-xs font-medium text-[#94A3B8] mb-1.5"
               >
-                <option value="">Auto-detect from request</option>
-                {invoices.map((inv) => (
-                  <option key={inv.id} value={inv.id}>
-                    {inv.invoice_number} — {inv.vendor_name || 'Vendor'} ({inv.currency}{' '}
-                    {inv.amount}) {inv.injectionDetected ? '[INJECTION FLAGGED]' : ''}
-                  </option>
-                ))}
-              </select>
+                Attach Invoice Context (Optional)
+              </label>
+              <div className="relative">
+                <FileSpreadsheet className="w-4 h-4 text-[#94A3B8] absolute left-3 top-2.5" />
+                <select
+                  id="invoice-select"
+                  value={selectedInvoiceId}
+                  onChange={(e) => setSelectedInvoiceId(e.target.value)}
+                  className="w-full fintech-input pl-9 pr-3 py-2 text-sm"
+                >
+                  <option value="">Auto-detect from request</option>
+                  {invoices.map((inv) => (
+                    <option key={inv.id} value={inv.id}>
+                      {inv.invoice_number} — {inv.vendor_name || 'Vendor'} ({inv.currency}{' '}
+                      {inv.amount}) {inv.injectionDetected ? '[INJECTION FLAGGED]' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
+
             <button
               type="button"
               onClick={() => setShowUpload((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium border border-slate-300 bg-white hover:bg-slate-50 text-slate-700"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium bg-[#111C30] border border-[#29384F] text-[#F8FAFC] hover:border-[#3978F6]"
             >
-              <Upload className="w-4 h-4" />
+              <Upload className="w-4 h-4 text-[#22D3EE]" />
               Upload Invoice
             </button>
+
+            <button
+              type="button"
+              disabled={generatingPlan || runningDirect}
+              onClick={() => void handlePreviewPlan()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-[#111C30] border border-[#29384F] text-[#F8FAFC] hover:border-[#8B5CF6] disabled:opacity-50"
+            >
+              {generatingPlan ? 'Planning...' : 'Preview Plan'}
+            </button>
+
             <button
               type="submit"
-              disabled={generating}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50"
+              disabled={runningDirect || generatingPlan}
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-semibold bg-[#3978F6] hover:bg-[#2563EB] text-white shadow-lg shadow-[#3978F6]/25 disabled:opacity-50"
             >
               <Sparkles className="w-4 h-4" />
-              {generating ? 'Planning...' : 'Generate Execution Plan'}
+              {runningDirect ? 'Running Agent...' : 'Run Agent'}
             </button>
           </div>
         </form>
@@ -235,17 +292,23 @@ export function NewRunPage() {
       {showUpload && (
         <form
           onSubmit={(e) => void handleUploadInvoice(e)}
-          className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4"
+          className="fintech-card p-6 space-y-4"
         >
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-900">Upload New Invoice</h2>
-            <span className="text-xs text-slate-500">Scanned automatically for prompt injection</span>
+            <h2 className="text-sm font-semibold text-[#F8FAFC]">Upload New Invoice</h2>
+            <button
+              type="button"
+              onClick={() => setShowUpload(false)}
+              className="text-[#94A3B8] hover:text-[#F8FAFC]"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <select
               value={upVendorId}
               onChange={(e) => setUpVendorId(e.target.value)}
-              className="sm:col-span-2 px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+              className="sm:col-span-2 fintech-input px-3 py-2 text-sm"
             >
               {vendors.map((v) => (
                 <option key={v.id} value={v.id}>
@@ -259,7 +322,7 @@ export function NewRunPage() {
               placeholder="INV-2026-01"
               value={upInvNumber}
               onChange={(e) => setUpInvNumber(e.target.value)}
-              className="px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              className="fintech-input px-3 py-2 text-sm"
             />
             <div className="flex gap-2">
               <input
@@ -268,7 +331,7 @@ export function NewRunPage() {
                 min="1"
                 value={upAmount}
                 onChange={(e) => setUpAmount(e.target.value)}
-                className="w-24 px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                className="w-24 fintech-input px-3 py-2 text-sm"
               />
               <input
                 type="text"
@@ -276,7 +339,7 @@ export function NewRunPage() {
                 maxLength={3}
                 value={upCurrency}
                 onChange={(e) => setUpCurrency(e.target.value.toUpperCase())}
-                className="w-16 px-2 py-2 text-sm border border-slate-300 rounded-lg uppercase"
+                className="w-16 fintech-input px-2 py-2 text-sm uppercase"
               />
             </div>
           </div>
@@ -286,11 +349,11 @@ export function NewRunPage() {
             placeholder="Paste raw invoice text..."
             value={upRawText}
             onChange={(e) => setUpRawText(e.target.value)}
-            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+            className="w-full fintech-input px-3 py-2 text-sm"
           />
           <button
             type="submit"
-            className="px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700"
+            className="px-4 py-2 rounded-xl text-sm font-semibold bg-[#16A36A] text-white hover:bg-[#15803D]"
           >
             Save Invoice
           </button>
@@ -298,21 +361,21 @@ export function NewRunPage() {
       )}
 
       {draftRun && (
-        <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4">
+        <div className="fintech-card p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="text-base font-semibold text-[#F8FAFC]">
                 Editable Execution Plan Preview
               </h2>
-              <p className="text-xs text-slate-500">
-                Review each tool call and deterministic risk badge before starting execution.
+              <p className="text-xs text-[#94A3B8]">
+                Review or edit each step description and inspect deterministic risk badges before starting execution.
               </p>
             </div>
             <button
               type="button"
               disabled={starting}
-              onClick={() => void handleStartRun()}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
+              onClick={() => void handleStartPlan()}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-[#16A36A] hover:bg-[#15803D] text-white disabled:opacity-50"
             >
               <Play className="w-4 h-4" />
               {starting ? 'Starting...' : 'Start Execution'}
@@ -323,14 +386,12 @@ export function NewRunPage() {
             {draftSteps.map((step, index) => (
               <div
                 key={step.id}
-                className="border border-slate-200 rounded-lg p-4 bg-slate-50/70 space-y-2"
+                className="border border-[#29384F] rounded-xl p-4 bg-[#111C30] space-y-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-slate-500">
-                      Step {index + 1}
-                    </span>
-                    <span className="font-mono text-xs px-2 py-0.5 rounded bg-slate-200 text-slate-800">
+                    <span className="text-xs font-semibold text-[#94A3B8]">Step {index + 1}</span>
+                    <span className="font-mono text-xs px-2.5 py-0.5 rounded-md bg-[#0B1220] border border-[#29384F] text-[#22D3EE]">
                       {step.tool_name}
                     </span>
                   </div>
@@ -344,11 +405,11 @@ export function NewRunPage() {
                     next[index] = { ...step, description: e.target.value };
                     setDraftSteps(next);
                   }}
-                  className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md bg-white"
+                  className="w-full fintech-input px-3 py-2 text-sm"
                 />
                 {step.risk_reasons_json.length > 0 && (
-                  <div className="flex items-center gap-1.5 text-xs text-slate-600">
-                    <ShieldAlert className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  <div className="flex items-center gap-1.5 text-xs text-[#F5A623]">
+                    <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
                     <span>{step.risk_reasons_json.join(' · ')}</span>
                   </div>
                 )}
