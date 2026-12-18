@@ -502,7 +502,8 @@ export async function executeRun(
 
   let iterations = 0;
 
-  while (iterations < MAX_RUN_ITERATIONS) {
+  try {
+    while (iterations < MAX_RUN_ITERATIONS) {
     iterations += 1;
 
     // Always re-check run status for STOP / halt before every step
@@ -815,6 +816,7 @@ export async function executeRun(
       payload: { toolName: nextStep.tool_name, toolInput: effectiveInput, riskLevel: risk.riskLevel },
     });
 
+    let stepSucceededOutput: unknown = null;
     try {
       // Execute with the authorized context (if an admin/approver approved a MEDIUM/HIGH step, pass their role for tool-level checks like void_payment/update_vendor_bank_details)
       const execRole: UserRole =
@@ -832,6 +834,8 @@ export async function executeRun(
         approvalGranted: risk.requiresApproval,
         onAudit: deps.onAudit,
       });
+
+      stepSucceededOutput = result.output;
 
       await query(
         `UPDATE run_steps
@@ -851,33 +855,6 @@ export async function executeRun(
           durationMs: result.durationMs,
         },
       });
-
-      // Run Observer Agent on the result
-      const obs = await runObserverAgent(generator, {
-        goal: currentRun.goal,
-        completedSteps: allSteps
-          .filter((s) => s.status === 'completed')
-          .map((s) => ({
-            stepIndex: s.step_index,
-            toolName: s.tool_name,
-            status: s.status,
-            riskLevel: s.risk_level,
-          })),
-        lastEvent: {
-          toolName: nextStep.tool_name,
-          status: 'completed',
-          riskLevel: risk.riskLevel,
-          output: result.output,
-        },
-        remainingStepsCount: allSteps.filter((s) => s.status === 'pending').length,
-      });
-
-      if (obs.decision === 'stop_safely') {
-        await query(
-          `UPDATE run_steps SET status = 'blocked', error = $1 WHERE run_id = $2 AND status = 'pending'`,
-          [obs.reason, runId]
-        );
-      }
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Tool execution error';
       await query(
@@ -891,6 +868,54 @@ export async function executeRun(
         stepIndex: nextStep.step_index,
         payload: { toolName: nextStep.tool_name, error: errorMessage },
       });
+      continue;
+    }
+
+    // Invoke Observer Agent only when an anomaly or policy warning is present to keep execution fast
+    const outObj = (stepSucceededOutput && typeof stepSucceededOutput === 'object'
+      ? stepSucceededOutput
+      : {}) as Record<string, unknown>;
+    const vendorObj = (outObj.vendor && typeof outObj.vendor === 'object'
+      ? outObj.vendor
+      : {}) as Record<string, unknown>;
+    const hasAnomaly =
+      outObj.injectionDetected === true ||
+      outObj.lineItemMismatch === true ||
+      outObj.isDuplicateSuspected === true ||
+      outObj.hasRecentBankChange === true ||
+      outObj.fits === false ||
+      (typeof vendorObj.status === 'string' && vendorObj.status !== 'active');
+
+    if (hasAnomaly) {
+      try {
+        const obs = await runObserverAgent(generator, {
+          goal: currentRun.goal,
+          completedSteps: allSteps
+            .filter((s) => s.status === 'completed')
+            .map((s) => ({
+              stepIndex: s.step_index,
+              toolName: s.tool_name,
+              status: s.status,
+              riskLevel: s.risk_level,
+            })),
+          lastEvent: {
+            toolName: nextStep.tool_name,
+            status: 'completed',
+            riskLevel: risk.riskLevel,
+            output: stepSucceededOutput,
+          },
+          remainingStepsCount: allSteps.filter((s) => s.status === 'pending').length,
+        });
+
+        if (obs.decision === 'stop_safely') {
+          await query(
+            `UPDATE run_steps SET status = 'blocked', error = $1 WHERE run_id = $2 AND status = 'pending'`,
+            [obs.reason, runId]
+          );
+        }
+      } catch (obsErr) {
+        console.warn('[orchestrator] Observer warning:', obsErr instanceof Error ? obsErr.message : obsErr);
+      }
     }
   }
 
@@ -900,6 +925,19 @@ export async function executeRun(
     [`Run halted after reaching maximum iteration limit (${MAX_RUN_ITERATIONS}).`, runId]
   );
   return { status: 'halted', pausedForApproval: false };
+  } catch (fatalErr) {
+    const msg = fatalErr instanceof Error ? fatalErr.message : 'Unexpected agent execution error';
+    await query(
+      `UPDATE agent_runs SET status = 'failed', final_summary = $1 WHERE id = $2 AND status <> 'halted'`,
+      [msg, runId]
+    );
+    emitRunEvent({
+      type: 'run_failed',
+      runId,
+      payload: { error: msg },
+    });
+    return { status: 'failed', pausedForApproval: false };
+  }
 }
 
 export async function decideApproval(

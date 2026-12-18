@@ -61,13 +61,14 @@ export async function createRunHandler(
 ): Promise<void> {
   try {
     const user = req.user!;
+    const shouldAutoStart = Boolean(req.body.autoStart);
     const result = await createRunWithPlan(
       {
         userId: user.sub,
         userRole: user.role,
         goal: req.body.goal,
         invoiceId: req.body.invoiceId,
-        autoStart: req.body.autoStart,
+        autoStart: false,
       },
       { onAudit: buildAuditHook() }
     );
@@ -79,10 +80,25 @@ export async function createRunHandler(
       eventType: 'run_created',
       payload: {
         goal: result.run.goal,
-        status: result.run.status,
+        status: shouldAutoStart ? 'running' : result.run.status,
         stepCount: result.steps.length,
       },
     });
+
+    if (shouldAutoStart) {
+      void executeRun(
+        result.run.id,
+        { userId: user.sub, userRole: user.role },
+        { onAudit: buildAuditHook(result.run.id) }
+      ).catch((err) => {
+        console.error('[runsController] Background execution failed:', err);
+      });
+      res.status(201).json({
+        ...result,
+        run: { ...result.run, status: 'running' },
+      });
+      return;
+    }
 
     res.status(201).json(result);
   } catch (err) {
@@ -215,13 +231,17 @@ export async function rerunHandler(
       details.run.status === 'awaiting_plan_confirmation' ||
       details.run.status === 'planning'
     ) {
-      await executeRun(
+      void executeRun(
         details.run.id,
         { userId: user.sub, userRole: user.role },
         { onAudit: buildAuditHook(details.run.id) }
-      );
-      const updated = await getAuthorizedRunDetails(details.run.id, user.sub, user.role);
-      res.status(200).json(updated);
+      ).catch((err) => {
+        console.error('[runsController] Background rerun failed:', err);
+      });
+      res.status(200).json({
+        ...details,
+        run: { ...details.run, status: 'running' },
+      });
       return;
     }
 
@@ -231,10 +251,18 @@ export async function rerunHandler(
         userId: user.sub,
         userRole: user.role,
         goal: details.run.goal,
-        autoStart: true,
+        autoStart: false,
       },
       { onAudit: buildAuditHook() }
     );
+
+    void executeRun(
+      cloned.run.id,
+      { userId: user.sub, userRole: user.role },
+      { onAudit: buildAuditHook(cloned.run.id) }
+    ).catch((err) => {
+      console.error('[runsController] Background cloned rerun failed:', err);
+    });
 
     await appendAuditEvent({
       actorType: 'user',
@@ -244,7 +272,10 @@ export async function rerunHandler(
       payload: { sourceRunId: details.run.id },
     });
 
-    res.status(201).json(cloned);
+    res.status(201).json({
+      ...cloned,
+      run: { ...cloned.run, status: 'running' },
+    });
   } catch (err) {
     next(err);
   }

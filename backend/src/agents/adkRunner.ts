@@ -28,17 +28,26 @@ export interface LlmTextGenerator {
 }
 
 const TRANSIENT_ERROR_PATTERNS = [
-  /429/,
   /503/,
   /502/,
   /504/,
-  /rate limit/i,
-  /resource_exhausted/i,
   /temporarily unavailable/i,
   /timeout/i,
   /econnreset/i,
   /etimedout/i,
 ];
+
+const QUOTA_OR_RATE_LIMIT_PATTERNS = [
+  /429/,
+  /resource_exhausted/i,
+  /quota/i,
+  /rate limit/i,
+];
+
+function isQuotaOrRateLimitError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return QUOTA_OR_RATE_LIMIT_PATTERNS.some((p) => p.test(msg));
+}
 
 function isTransientError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
@@ -185,7 +194,18 @@ export async function runStructuredAdkAgent<T>(
   try {
     rawResponse = await invokeOnce(invocation.prompt);
   } catch (err) {
-    if (invocation.fallback && (!env.GEMINI_API_KEY || err instanceof OfflineModeError)) {
+    if (
+      invocation.fallback &&
+      (!env.GEMINI_API_KEY ||
+        err instanceof OfflineModeError ||
+        isQuotaOrRateLimitError(err) ||
+        isTransientError(err))
+    ) {
+      console.warn(
+        `[adkRunner] '${invocation.agentName}' falling back deterministically: ${
+          err instanceof Error ? err.message.slice(0, 140) : 'unavailable'
+        }`
+      );
       return invocation.fallback();
     }
     throw err;

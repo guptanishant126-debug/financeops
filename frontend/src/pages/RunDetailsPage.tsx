@@ -74,6 +74,14 @@ export function RunDetailsPage() {
   }, [fetchDetails]);
 
   useEffect(() => {
+    if (!run || (run.status !== 'running' && run.status !== 'planning')) return;
+    const poller = setInterval(() => {
+      void fetchDetails();
+    }, 2000);
+    return () => clearInterval(poller);
+  }, [run, fetchDetails]);
+
+  useEffect(() => {
     if (!id || !token) return;
     const url = `${API_BASE_URL}/runs/${id}/stream?token=${encodeURIComponent(token)}`;
     const es = new EventSource(url);

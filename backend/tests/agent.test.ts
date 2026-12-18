@@ -750,4 +750,26 @@ describe('Phase 3: Google ADK Agent Orchestrator, Retries & Persistent Approvals
     );
     expect(res.status).toBe('halted');
   });
+
+  it('falls back cleanly on 429 RESOURCE_EXHAUSTED quota errors without stalling', async () => {
+    const quotaGenerator: LlmTextGenerator = {
+      generateText: async () => {
+        throw new Error('ADK model error (429): RESOURCE_EXHAUSTED quota exceeded');
+      },
+    };
+
+    const result = await createRunWithPlan(
+      {
+        userId: REQ_ID,
+        userRole: 'requester',
+        goal: 'Pay the $480 stationery invoice from Acme Supplies.',
+        autoStart: true,
+      },
+      { generator: quotaGenerator }
+    );
+
+    expect(result.run.status).toBe('completed');
+    expect(result.steps.every((s) => s.status === 'completed')).toBe(true);
+    expect(store.payments).toHaveLength(1);
+  });
 });
