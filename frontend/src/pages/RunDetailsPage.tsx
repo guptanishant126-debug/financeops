@@ -7,9 +7,9 @@ import {
   ShieldAlert,
   Undo2,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AgentStagePipeline } from '../components/AgentStagePipeline';
 import { ApprovalCard } from '../components/ApprovalCard';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -36,12 +36,14 @@ const REVERSIBLE_TOOLS = new Set([
 export function RunDetailsPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  const initialState = (location.state as { initialRun?: AgentRun; initialSteps?: RunStep[] } | null) || null;
   const { user, token } = useAuth();
 
-  const [run, setRun] = useState<AgentRun | null>(null);
-  const [steps, setSteps] = useState<RunStep[]>([]);
+  const [run, setRun] = useState<AgentRun | null>(initialState?.initialRun ?? null);
+  const [steps, setSteps] = useState<RunStep[]>(initialState?.initialSteps ?? []);
   const [approvals, setApprovals] = useState<ApprovalRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialState?.initialRun);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sseConnected, setSseConnected] = useState(false);
 
@@ -49,25 +51,38 @@ export function RunDetailsPage() {
   const [stopping, setStopping] = useState(false);
   const [undoStepTarget, setUndoStepTarget] = useState<string | null>(null);
   const [undoing, setUndoing] = useState(false);
+  const hasLoadedRunRef = useRef(Boolean(initialState?.initialRun));
 
-  const fetchDetails = useCallback(async () => {
-    if (!id) return;
-    try {
-      const data = await getRunDetailsApi(id);
-      setRun(data.run);
-      setSteps(data.steps);
-      setApprovals(data.approvals);
-      setLoadError(null);
-    } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
-        'Failed to load run details';
-      setLoadError(msg);
-      toast.error(msg);
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
+  const fetchDetails = useCallback(
+    async (retryOnTransient = true) => {
+      if (!id) return;
+      try {
+        const data = await getRunDetailsApi(id);
+        setRun(data.run);
+        setSteps(data.steps);
+        setApprovals(data.approvals);
+        hasLoadedRunRef.current = true;
+        setLoadError(null);
+      } catch (err: unknown) {
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        const isTransient = !status || status >= 500;
+        if (retryOnTransient && isTransient && !hasLoadedRunRef.current) {
+          await new Promise((r) => setTimeout(r, 1500));
+          return fetchDetails(false);
+        }
+        const msg =
+          (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
+          'Failed to load run details';
+        if (!hasLoadedRunRef.current) {
+          setLoadError(msg);
+          toast.error(msg);
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [id]
+  );
 
   useEffect(() => {
     void fetchDetails();
@@ -99,6 +114,8 @@ export function RunDetailsPage() {
         setRun(parsed.run);
         setSteps(parsed.steps);
         setApprovals(parsed.approvals);
+        hasLoadedRunRef.current = true;
+        setLoadError(null);
         setLoading(false);
       } catch {
         // ignore parse errors
@@ -184,19 +201,36 @@ export function RunDetailsPage() {
     return <LoadingSkeleton rows={6} />;
   }
 
-  if (loadError || !run) {
+  if (loadError && !run) {
     return (
       <div className="bg-[#EF4444]/10 border border-[#EF4444]/40 rounded-xl p-6 text-sm text-[#EF4444] space-y-3">
-        <div className="font-semibold">{loadError || 'Run not found'}</div>
-        <button
-          type="button"
-          onClick={() => navigate('/dashboard')}
-          className="px-4 py-2 rounded-xl bg-[#3978F6] text-white text-xs font-semibold"
-        >
-          Back to Dashboard
-        </button>
+        <div className="font-semibold">{loadError}</div>
+        <div className="flex gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              setLoadError(null);
+              void fetchDetails(false);
+            }}
+            className="px-4 py-2 rounded-xl bg-[#17243A] border border-[#29384F] text-[#F8FAFC] text-xs font-semibold"
+          >
+            Retry
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/dashboard')}
+            className="px-4 py-2 rounded-xl bg-[#3978F6] text-white text-xs font-semibold"
+          >
+            Back to Dashboard
+          </button>
+        </div>
       </div>
     );
+  }
+
+  if (!run) {
+    return <LoadingSkeleton rows={6} />;
   }
 
   const injectionStep = steps.find(

@@ -93,7 +93,9 @@ export function NewRunPage() {
         autoStart: true,
       });
       toast.success('AI Agent run initialized');
-      navigate(`/runs/${res.run.id}`);
+      navigate(`/runs/${res.run.id}`, {
+        state: { initialRun: res.run, initialSteps: res.steps },
+      });
     } catch (err: unknown) {
       const msg =
         (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||

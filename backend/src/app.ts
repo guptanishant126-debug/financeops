@@ -44,10 +44,10 @@ export function createApp() {
 
   const globalLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 300,
+    max: 1000,
     standardHeaders: true,
     legacyHeaders: false,
-    skip: () => env.NODE_ENV === 'test',
+    skip: (req) => env.NODE_ENV === 'test' || req.path === '/health',
   });
 
   const authLimiter = rateLimit({
