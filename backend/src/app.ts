@@ -1,0 +1,72 @@
+import cors from 'cors';
+import express from 'express';
+import rateLimit from 'express-rate-limit';
+import helmet from 'helmet';
+import { env } from './config/env';
+import { errorHandler, notFoundHandler } from './middleware/errorHandler';
+import approvalsRoutes from './routes/approvalsRoutes';
+import auditRoutes from './routes/auditRoutes';
+import authRoutes from './routes/authRoutes';
+import financeRoutes from './routes/financeRoutes';
+import healthRoutes from './routes/healthRoutes';
+import policyRoutes from './routes/policyRoutes';
+import runsRoutes from './routes/runsRoutes';
+import stepsRoutes from './routes/stepsRoutes';
+
+export function createApp() {
+  const app = express();
+
+  app.use(helmet());
+
+  const allowedOrigins = env.FRONTEND_URL.split(',').map((o) => o.trim()).filter(Boolean);
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        if (!origin) {
+          callback(null, true);
+          return;
+        }
+        if (allowedOrigins.includes(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(new Error('Origin not allowed by CORS policy'));
+      },
+      credentials: true,
+    })
+  );
+
+  app.use(express.json({ limit: '1mb' }));
+
+  const globalLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 300,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: () => env.NODE_ENV === 'test',
+  });
+
+  const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many authentication attempts, please try again later.' },
+    skip: () => env.NODE_ENV === 'test',
+  });
+
+  app.use(globalLimiter);
+  app.use('/', healthRoutes);
+  app.use('/auth', authLimiter, authRoutes);
+  app.use('/runs', runsRoutes);
+  app.use('/approvals', approvalsRoutes);
+  app.use('/steps', stepsRoutes);
+  app.use('/audit', auditRoutes);
+  app.use('/', financeRoutes);
+  app.use('/', policyRoutes);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}
